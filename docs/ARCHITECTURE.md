@@ -32,7 +32,7 @@ Application use case
      untrusted extraction candidate
              |
              v
- deterministic application policy
+ normalize candidate in Application, then check amounts in Domain
              |
              v
  validated domain analysis
@@ -53,7 +53,7 @@ API ------------> Application ------------> Domain
               +-------> Domain
 ```
 
-- `Domain` has no external package dependencies.
+- `Domain` owns lifecycle and monetary reconciliation. It has no external package dependencies.
 - `Application` owns use cases, the `IDocumentAnalyzer` and provider ports,
   provider factory, validation and deterministic analysis policy.
 - `Infrastructure` implements persistence, IoC scanning and the OpenAI provider.
@@ -80,15 +80,15 @@ the extracted values are semantically correct.
 
 `DocumentAnalysisCandidate` is therefore an integration/application model.
 
-`DocumentAnalysisPolicy` is the trust boundary that:
+`DocumentAnalysisPolicy` checks the extraction contract, parses dates, normalizes
+the document type and currency, and records missing fields and model warnings.
+It maps provider values to domain records once.
 
-- parses dates;
-- normalizes currency;
-- checks expected fields by document type;
-- checks line extensions, discounts, tax bases and amounts, surcharges and
-  withholdings;
-- checks subtotal, tax and payable-total arithmetic using currency minor units;
-- converts model uncertainty into review issues.
+`DocumentFinancialRules.Check` works only with those domain records. It verifies
+quantity, unit price, discounts, VAT bases, surcharges, withholdings and payable
+totals using the currency's minor units. It returns review issues without changing
+the input. If an invoice-wide discount changes a line's taxable base, the aggregate
+tax is still checked against the line taxes and VAT breakdown.
 
 Only after that step is a `DocumentAnalysis` attached to the aggregate.
 

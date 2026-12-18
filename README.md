@@ -24,6 +24,23 @@ unknown document types and arithmetic differences require human review. A
 review-free result means the checks passed; it does not prove the source values
 are correct.
 
+## Follow one invoice through the code
+
+An invoice lists a €100 service, a €10 invoice discount and 21% VAT. The taxable
+amount is €90, so the payable amount is €108.90. To see where that decision lives,
+start with the [discount tests](tests/DocumentProcessor.Domain.Tests/Documents/DocumentFinancialRulesTests.cs).
+
+1. [ProcessDocumentCommandHandler](src/DocumentProcessor.Application/Documents/Commands/ProcessDocument/ProcessDocumentCommandHandler.cs) requests an extraction and saves the outcome.
+2. [DocumentAnalysisPolicy](src/DocumentProcessor.Application/Documents/Analysis/Services/DocumentAnalysisPolicy.cs) checks the response shape and normalizes dates, currency and document type.
+3. [DocumentFinancialRules](src/DocumentProcessor.Domain/Documents/DocumentFinancialRules.cs) checks amounts. A header discount changes the tax base, so the rules reconcile line taxes against the document VAT total.
+4. [GetDocumentQueryHandler](src/DocumentProcessor.Application/Documents/Queries/GetDocument/GetDocumentQueryHandler.cs) reads the saved result without another model call.
+
+Run the example with the .NET 10 SDK. It needs no database or API key.
+
+```sh
+dotnet test tests/DocumentProcessor.Domain.Tests --filter FullyQualifiedName~DocumentFinancialRulesTests
+```
+
 ## Architecture
 
 ```text
@@ -34,7 +51,7 @@ DocumentProcessor.API -> Application -> Domain
      OpenAI provider  PostgreSQL
 ```
 
-- `Domain` owns the document lifecycle and has no EF Core, OpenAI or HTTP
+- `Domain` owns the lifecycle and financial rules and has no EF Core, OpenAI or HTTP
   dependency.
 - `Application` owns CQRS use cases, the `IDocumentAnalyzer` port, provider
   contracts and factory, validation, and extraction policy.
@@ -162,9 +179,10 @@ retention/deletion rules, appropriate encryption and operational controls.
 
 ## Verification status
 
-The Release solution builds with zero warnings/errors and 57/57 automated tests
-pass. Node syntax checks and the local NuGet vulnerability audit passed. Docker
-PostgreSQL is healthy; migrations and 10 successful synthetic document writes
+See the [current CI run](https://github.com/Monkey-D-Luisi/document-processor/actions/workflows/ci.yml?query=branch%3Amain) for the latest Release build and test results.
+
+During the original synthetic evaluation, Node syntax checks and a local NuGet audit passed. Docker
+PostgreSQL was healthy. Migrations and 10 successful synthetic document writes
 were verified, with one failed database record from the earlier local image
 MIME construction bug. After the fix, PNG, JPEG and WebP request construction
 passes regression tests. The browser displayed a saved inconsistent-invoice

@@ -42,6 +42,71 @@ public sealed class DocumentAnalysisPolicyTests
     }
 
     [Fact]
+    public void Header_discount_does_not_hide_a_supplied_tax_rate()
+    {
+        var candidate = CreateCandidate(
+            subtotal: 90m,
+            tax: 18.9m,
+            total: 108.9m,
+            lines: [new DocumentLineCandidate("Service", 1m, 100m, 21m, 100m, TaxAmount: 18.9m)]) with
+        {
+            HeaderDiscount = new DocumentAdjustmentCandidate(10m, 10m),
+        };
+
+        var analysis = DocumentAnalysisPolicy.Build(candidate);
+
+        Assert.Empty(analysis.Issues);
+        Assert.False(analysis.RequiresReview);
+    }
+
+    [Theory]
+    [InlineData(" Invoice ")]
+    [InlineData(" QUOTE ")]
+    public void Normalized_financial_types_still_require_complete_lines(string kind)
+    {
+        var candidate = CreateCandidate(
+            documentType: kind,
+            lines: [new DocumentLineCandidate("Service", null, 100m, 21m, 100m, TaxAmount: 21m)]);
+
+        var analysis = DocumentAnalysisPolicy.Build(candidate);
+
+        var issue = Assert.Single(analysis.Issues);
+        Assert.Equal("incomplete_line_amount", issue.Code);
+        Assert.Equal(1, issue.LineIndex);
+    }
+
+    [Fact]
+    public void Missing_tax_rate_is_reported_even_when_a_header_discount_exists()
+    {
+        var candidate = CreateCandidate(
+            subtotal: 90m,
+            tax: 18.9m,
+            total: 108.9m,
+            lines: [new DocumentLineCandidate("Service", 1m, 100m, null, 100m, TaxAmount: 18.9m)]) with
+        {
+            HeaderDiscount = new DocumentAdjustmentCandidate(10m, 10m),
+        };
+
+        var analysis = DocumentAnalysisPolicy.Build(candidate);
+
+        var issue = Assert.Single(analysis.Issues);
+        Assert.Equal("missing_line_tax_rate", issue.Code);
+        Assert.Equal(1, issue.LineIndex);
+    }
+
+    [Fact]
+    public void Overflow_is_a_review_reason_instead_of_a_failed_upload()
+    {
+        var candidate = CreateCandidate(
+            lines: [new DocumentLineCandidate("Service", 2m, decimal.MaxValue, 21m, 100m)]);
+
+        var analysis = DocumentAnalysisPolicy.Build(candidate);
+
+        Assert.Contains(analysis.Issues, issue => issue.Code == "amount_out_of_range");
+        Assert.True(analysis.RequiresReview);
+    }
+
+    [Fact]
     public void Total_mismatch_requires_review()
     {
         var candidate = CreateCandidate(total: 125m);
